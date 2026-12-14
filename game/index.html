@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tideledger — Lantern Pier Fishing</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #081826; overflow: hidden; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #eaf6fd;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+  canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .panel {
+    position: absolute; background: rgba(7, 24, 38, 0.78);
+    border: 1px solid rgba(150, 210, 240, 0.35); border-radius: 14px;
+    backdrop-filter: blur(6px); padding: 10px 14px;
+  }
+  #hudTop { top: 12px; left: 12px; min-width: 250px; }
+  #hudTop h1 { font-size: 25px; letter-spacing: 0.5px; line-height: 1.05; }
+  #hudTop h1 span { color: #ffd94d; }
+  #hudDay { font-size: 14px; color: #bfe0f2; margin-top: 3px; font-weight: 600; }
+  #hudQuota { font-size: 13px; color: #8fb8cc; margin-top: 2px; }
+  #xpBar { height: 7px; background: rgba(255,255,255,0.18); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  #xpFill { height: 100%; width: 0%; background: linear-gradient(90deg, #5ad48a, #ffd94d); border-radius: 4px; transition: width 0.4s; }
+  #hudRight { top: 12px; right: 12px; text-align: right; }
+  #hudCoins { font-size: 22px; font-weight: 900; color: #ffd94d; }
+  #hudLevel { font-size: 14px; font-weight: 700; color: #bfe0f2; }
+  #spotRow { display: flex; align-items: center; gap: 6px; margin-top: 6px; justify-content: flex-end; }
+  #hudSpot { font-size: 15px; font-weight: 800; }
+  .mini-btn {
+    background: rgba(70, 140, 180, 0.5); color: #eaf6fd; border: 1px solid rgba(150,210,240,0.5);
+    border-radius: 8px; width: 26px; height: 26px; font-size: 15px; cursor: pointer; line-height: 1;
+  }
+  .mini-btn:hover { background: rgba(100, 175, 220, 0.7); }
+  #ledger { right: 12px; top: 138px; width: 302px; }
+  #ledger h2 { font-size: 15px; letter-spacing: 1.6px; color: #ffd94d; margin-bottom: 8px; }
+  #ledgerList { list-style: none; }
+  #ledgerList li {
+    display: flex; align-items: center; gap: 7px; padding: 5px 0;
+    border-bottom: 1px dashed rgba(150, 210, 240, 0.22); font-size: 13.5px;
+  }
+  #ledgerList li.empty { color: #8fb8cc; line-height: 1.5; border-bottom: none; }
+  #ledgerList .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  #ledgerList .lname { font-weight: 700; white-space: nowrap; }
+  #ledgerList .lmeta { color: #8fb8cc; font-size: 12px; margin-left: auto; }
+  #ledgerList b { color: #ffd94d; min-width: 38px; text-align: right; }
+  #ledgerTotals { margin-top: 9px; font-size: 13px; }
+  #ledgerTotals div { display: flex; justify-content: space-between; padding: 2px 0; color: #bfe0f2; }
+  #ledgerTotals b { color: #ffffff; }
+  #prompt {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    background: rgba(7, 24, 38, 0.82); border: 1px solid rgba(255, 217, 77, 0.45);
+    color: #fff3cf; font-size: 16.5px; font-weight: 700; padding: 9px 22px;
+    border-radius: 999px; white-space: nowrap; pointer-events: none;
+  }
+  #fightHud {
+    position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%);
+    width: 460px; opacity: 0; transition: opacity 0.25s; pointer-events: none;
+  }
+  #fightLabel { text-align: center; font-weight: 800; font-size: 15px; color: #fff3cf; text-shadow: 0 2px 8px rgba(0,0,0,0.7); margin-bottom: 6px; }
+  .meter { height: 15px; background: rgba(7,24,38,0.8); border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; overflow: hidden; margin-top: 5px; position: relative; }
+  .meter > div { height: 100%; width: 0%; border-radius: 8px; }
+  #progressFill { background: linear-gradient(90deg, #3a9fd9, #5ad4c8); }
+  .meter span { position: absolute; left: 9px; top: 0; font-size: 11px; font-weight: 800; letter-spacing: 1px; line-height: 15px; color: rgba(255,255,255,0.92); }
+  #sideBtns { position: absolute; left: 12px; bottom: 14px; display: flex; gap: 8px; }
+  .side-btn {
+    background: rgba(7, 24, 38, 0.82); color: #eaf6fd; cursor: pointer;
+    border: 1px solid rgba(150, 210, 240, 0.45); border-radius: 11px;
+    font-size: 14.5px; font-weight: 700; padding: 9px 15px; font-family: inherit;
+  }
+  .side-btn:hover { background: rgba(30, 70, 100, 0.9); }
+  .overlay {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(4, 16, 28, 0.55); z-index: 5;
+  }
+  .overlay.open { display: flex; }
+  .sheet {
+    background: rgba(9, 30, 48, 0.96); border: 1px solid rgba(150, 210, 240, 0.45);
+    border-radius: 22px; padding: 30px 36px; max-width: 860px; width: 88%;
+    max-height: 92%; overflow-y: auto; text-align: center;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.55);
+  }
+  .sheet h2 { font-size: 34px; margin-bottom: 8px; }
+  .sheet h2 span { color: #ffd94d; }
+  .sheet p { color: #bfe0f2; font-size: 16px; line-height: 1.55; margin: 7px 0; }
+  .sheet .how { text-align: left; margin: 16px auto 6px; max-width: 640px; }
+  .sheet .how p { margin: 6px 0; font-size: 15.5px; }
+  .sheet b.key {
+    background: rgba(255,217,77,0.16); border: 1px solid rgba(255,217,77,0.55); color: #ffd94d;
+    border-radius: 6px; padding: 0 7px; font-size: 13.5px; white-space: nowrap;
+  }
+  .big-btn {
+    margin-top: 18px; background: linear-gradient(180deg, #ffd94d, #f0a83c); color: #4a2c08;
+    border: none; border-radius: 999px; font-size: 19px; font-weight: 900;
+    padding: 13px 42px; cursor: pointer; font-family: inherit;
+    box-shadow: 0 8px 26px rgba(240, 168, 60, 0.45);
+  }
+  .big-btn:hover { filter: brightness(1.07); }
+  #codexGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; margin-top: 16px; }
+  .codex-card {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(150,210,240,0.3);
+    border-radius: 14px; padding: 13px 8px; display: flex; flex-direction: column; gap: 3px; align-items: center;
+  }
+  .codex-card b { font-size: 15px; }
+  .codex-card span { font-size: 12px; color: #8fb8cc; }
+  .codex-dot { width: 44px; height: 24px; border-radius: 50% 46% 46% 50%; border: 3px solid; margin-bottom: 4px; }
+  .codex-sil { font-size: 30px; font-weight: 900; color: rgba(150,210,240,0.4); line-height: 1; margin-bottom: 4px; }
+  .codex-card.unknown { opacity: 0.75; }
+  #shopCoins { font-size: 19px; font-weight: 900; color: #ffd94d; }
+  #shopItems { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; text-align: left; }
+  .shop-item {
+    display: flex; align-items: center; gap: 15px; width: 100%; cursor: pointer;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(150,210,240,0.32);
+    border-radius: 15px; padding: 13px 17px; color: #eaf6fd; font-family: inherit; text-align: left;
+  }
+  .shop-item.afford:hover { background: rgba(90, 160, 110, 0.28); border-color: #5ad48a; }
+  .shop-item:disabled { opacity: 0.65; cursor: default; }
+  .shop-icon { font-size: 30px; }
+  .shop-main { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .shop-main b { font-size: 17px; }
+  .shop-main small { color: #8fb8cc; font-size: 13px; }
+  .shop-cost { text-align: right; font-size: 14px; font-weight: 700; color: #ffd94d; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div class="panel" id="hudTop">
+    <h1>Tide<span>ledger</span></h1>
+    <div id="hudDay">Day 1</div>
+    <div id="hudQuota"></div>
+    <div id="xpBar"><div id="xpFill"></div></div>
+  </div>
+
+  <div class="panel" id="hudRight">
+    <div id="hudCoins">🪙 0</div>
+    <div id="hudLevel">Level 1</div>
+    <div id="spotRow">
+      <button class="mini-btn" id="spotPrev" title="Previous spot (Q)">‹</button>
+      <span id="hudSpot">Lantern Pier</span>
+      <button class="mini-btn" id="spotNext" title="Next spot (E)">›</button>
+    </div>
+  </div>
+
+  <div class="panel" id="ledger">
+    <h2>⚓ HARBOUR LEDGER</h2>
+    <ul id="ledgerList"></ul>
+    <div id="ledgerTotals"></div>
+  </div>
+
+  <div id="fightHud">
+    <div id="fightLabel"></div>
+    <div class="meter"><div id="progressFill"></div><span>REELING IN</span></div>
+    <div class="meter"><div id="tensionFill"></div><span>LINE TENSION</span></div>
+  </div>
+
+  <div id="sideBtns">
+    <button class="side-btn" id="codexBtn">📖 Ledger (L)</button>
+    <button class="side-btn" id="shopBtn">🛒 Tackle shop (B)</button>
+  </div>
+  <div id="prompt"></div>
+
+  <div class="overlay" id="titleOverlay">
+    <div class="sheet">
+      <h2>Tide<span>ledger</span></h2>
+      <p>Every fish off Lantern Pier gets weighed, priced and written into the harbour ledger.
+         Fill the day's quota, upgrade your tackle, and hunt the twelve species of the bay,
+         from Copper Sprat to the crowned Old Tideledger itself.</p>
+      <div class="how">
+        <p>🎯 <b class="key">Mouse / ← →</b> aim, hold <b class="key">Space</b> to charge, release on the white mark.</p>
+        <p>👀 A nibble dips the bobber. The real bite flashes <b class="key">!</b> — hook it fast.</p>
+        <p>🎣 Hold <b class="key">Space</b> to reel, ease off through surges, lean <b class="key">A</b>/<b class="key">D</b> against the run.</p>
+        <p>🌅 Spots and hours matter: dawn, dusk and night each bring different fish. <b class="key">Q</b>/<b class="key">E</b> move spots.</p>
+        <p>📖 <b class="key">L</b> ledger of species · 🛒 <b class="key">B</b> tackle shop · <b class="key">M</b> sound · <b class="key">P</b> pause</p>
+      </div>
+      <button class="big-btn" id="startBtn">Start fishing</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="codexOverlay">
+    <div class="sheet">
+      <h2 id="codexTitle">Harbour Ledger</h2>
+      <p>Twelve species swim the bay. Rare ones keep rare hours in deep water.</p>
+      <div id="codexGrid"></div>
+      <button class="big-btn" data-close>Back to the pier</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="shopOverlay">
+    <div class="sheet">
+      <h2>Tackle <span>Shop</span></h2>
+      <div id="shopCoins"></div>
+      <p>Coins from the ledger buy gear that changes every cast. Keys 1 to 4 buy too.</p>
+      <div id="shopItems"></div>
+      <button class="big-btn" data-close>Back to the pier</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="dayOverlay">
+    <div class="sheet">
+      <h2 id="dayTitle">Day in the ledger</h2>
+      <div id="dayBody"></div>
+      <button class="big-btn" id="nextDayBtn">Fish the next day</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
